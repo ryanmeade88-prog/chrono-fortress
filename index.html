@@ -812,12 +812,13 @@ const UNIT_TYPES = {
     cost: 120,
     cooldown: 3.5,
     maxHp: 380,
-    range: 0.7,
-    damage: 14,
-    fireRate: 1.1,
-    isMobile: false,
+    range: 0.78,
+    damage: 16,
+    fireRate: 1.05,
+    speed: 0.48,
+    isMobile: true,
     isTrap: false,
-    desc: 'Stationary heavy Roman formation. Blocks & slows enemies.'
+    desc: 'Advancing Roman formation. Marches toward foes & holds the line.'
   },
   centurion: {
     id: 'centurion',
@@ -827,13 +828,13 @@ const UNIT_TYPES = {
     cost: 160,
     cooldown: 4.5,
     maxHp: 220,
-    range: 0.85,
+    range: 0.9,
     damage: 34,
-    fireRate: 0.9,
-    speed: 0.75,
+    fireRate: 0.88,
+    speed: 0.95,
     isMobile: true,
     isTrap: false,
-    desc: 'Mobile melee commander. Patrols & cleaves spectral foes.'
+    desc: 'Mobile melee commander. Charges & cleaves spectral foes.'
   },
   ballista: {
     id: 'ballista',
@@ -1158,16 +1159,31 @@ class SoundEngine {
   playClick() {
     if (!this._canPlay()) return;
     const t = this.ctx.currentTime;
+    // Crisp stone/wood tap instead of a beep
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1100, t);
+      filter.Q.value = 1.8;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.16, t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+      src.connect(filter).connect(nGain).connect(this.sfxGain);
+      src.start(t);
+      src.stop(t + 0.04);
+    }
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(520, t);
-    osc.frequency.exponentialRampToValueAtTime(240, t + 0.05);
-    gain.gain.setValueAtTime(0.18, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(210, t);
+    osc.frequency.exponentialRampToValueAtTime(85, t + 0.035);
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
     osc.connect(gain).connect(this.sfxGain);
     osc.start(t);
-    osc.stop(t + 0.065);
+    osc.stop(t + 0.045);
   }
 
   playGold() {
@@ -1179,11 +1195,11 @@ class SoundEngine {
       const gain = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, t + i * 0.045);
-      gain.gain.setValueAtTime(0.14, t + i * 0.045);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.045 + 0.19);
+      gain.gain.setValueAtTime(0.1, t + i * 0.045);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.045 + 0.16);
       osc.connect(gain).connect(this.sfxGain);
       osc.start(t + i * 0.045);
-      osc.stop(t + i * 0.045 + 0.2);
+      osc.stop(t + i * 0.045 + 0.17);
     });
   }
 
@@ -1246,37 +1262,59 @@ class SoundEngine {
   playTestudoPlace() {
     if (!this._canPlay()) return;
     const t = this.ctx.currentTime;
-    // Heavy thud
     this.playDrum();
-    // Metallic shield lock ring
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(360, t + 0.04);
-    osc.frequency.exponentialRampToValueAtTime(180, t + 0.22);
-    gain.gain.setValueAtTime(0.28, t + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-    osc.connect(gain).connect(this.sfxGain);
-    osc.start(t + 0.04);
-    osc.stop(t + 0.25);
+    this.playSwordClang();
   }
 
   playSwordClang() {
     if (!this._canPlay()) return;
     const t = this.ctx.currentTime;
-    const base = 920 + Math.random() * 240;
-    [base, base * 1.47].forEach((freq, idx) => {
+    const pitch = 0.88 + Math.random() * 0.24;
+
+    // 1. Steel blade slash / scrape noise burst
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 3.2;
+      bp.frequency.setValueAtTime(3400 * pitch, t);
+      bp.frequency.exponentialRampToValueAtTime(1250 * pitch, t + 0.09);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.28, t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      src.connect(bp).connect(nGain).connect(this.sfxGain);
+      src.start(t);
+      src.stop(t + 0.12);
+    }
+
+    // 2. Inharmonic steel ring partials (metallic shimmer, no beep sweep)
+    const partials = [1480, 2190, 2940, 3820];
+    partials.forEach((f, idx) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = idx === 0 ? 'square' : 'triangle';
-      osc.frequency.setValueAtTime(freq, t);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.12);
-      gain.gain.setValueAtTime(idx === 0 ? 0.11 : 0.14, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f * pitch, t);
+      const amp = 0.09 / (idx + 1);
+      const dur = 0.24 - idx * 0.03;
+      gain.gain.setValueAtTime(amp, t);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
       osc.connect(gain).connect(this.sfxGain);
       osc.start(t);
-      osc.stop(t + 0.15);
+      osc.stop(t + dur + 0.01);
     });
+
+    // 3. Impact thud
+    const thud = this.ctx.createOscillator();
+    const tGain = this.ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(175, t);
+    thud.frequency.exponentialRampToValueAtTime(58, t + 0.06);
+    tGain.gain.setValueAtTime(0.22, t);
+    tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+    thud.connect(tGain).connect(this.sfxGain);
+    thud.start(t);
+    thud.stop(t + 0.07);
   }
 
   playShieldClash() {
@@ -1426,32 +1464,83 @@ class SoundEngine {
     this.playDrum();
   }
 
-  playWaveWail() {
+  playGhostGroan(duration = 0.85, basePitch = 118, volume = 0.22) {
     if (!this._canPlay()) return;
     const t = this.ctx.currentTime;
-    // Hollow wind-like ghost wail
-    const osc = this.ctx.createOscillator();
+    const pitch = basePitch * (0.9 + Math.random() * 0.22);
+
+    // Dual detuned sawtooth vocal cords gliding downward
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc2.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(pitch, t);
+    osc1.frequency.exponentialRampToValueAtTime(pitch * 0.68, t + duration);
+    osc2.frequency.setValueAtTime(pitch * 1.018, t);
+    osc2.frequency.exponentialRampToValueAtTime(pitch * 0.66, t + duration);
+
+    // Slow eerie vibrato
     const lfo = this.ctx.createOscillator();
     const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 4.4;
+    lfoGain.gain.value = 5.5;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc1.frequency);
+    lfoGain.connect(osc2.frequency);
+
+    // Parallel vocal formant filters ("ooooh / aaaah" hollow groan)
+    const f1 = this.ctx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.frequency.setValueAtTime(340, t);
+    f1.frequency.linearRampToValueAtTime(240, t + duration);
+    f1.Q.value = 4.8;
+
+    const f2 = this.ctx.createBiquadFilter();
+    f2.type = 'bandpass';
+    f2.frequency.setValueAtTime(720, t);
+    f2.frequency.linearRampToValueAtTime(510, t + duration);
+    f2.Q.value = 5.5;
+
     const gain = this.ctx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(420, t);
-    osc.frequency.exponentialRampToValueAtTime(210, t + 0.85);
-
-    lfo.frequency.value = 6.5;
-    lfoGain.gain.value = 18;
-    lfo.connect(lfoGain).connect(osc.frequency);
-
     gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.16, t + 0.15);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    gain.gain.linearRampToValueAtTime(volume, t + duration * 0.22);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
 
-    osc.connect(gain).connect(this.sfxGain);
-    osc.start(t);
+    osc1.connect(f1);
+    osc2.connect(f1);
+    osc1.connect(f2);
+    osc2.connect(f2);
+    f1.connect(gain);
+    f2.connect(gain);
+
+    // Breathy spectral air layer
+    if (this.noiseBuffer) {
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = this.noiseBuffer;
+      const nFilter = this.ctx.createBiquadFilter();
+      nFilter.type = 'bandpass';
+      nFilter.frequency.setValueAtTime(540, t);
+      nFilter.Q.value = 2.4;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, t);
+      nGain.gain.linearRampToValueAtTime(volume * 0.35, t + duration * 0.25);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+      nSrc.connect(nFilter).connect(nGain).connect(this.sfxGain);
+      nSrc.start(t);
+      nSrc.stop(t + duration + 0.03);
+    }
+
+    gain.connect(this.sfxGain);
+    osc1.start(t);
+    osc2.start(t);
     lfo.start(t);
-    osc.stop(t + 0.92);
-    lfo.stop(t + 0.92);
+    osc1.stop(t + duration + 0.04);
+    osc2.stop(t + duration + 0.04);
+    lfo.stop(t + duration + 0.04);
+  }
+
+  playWaveWail() {
+    this.playGhostGroan(1.05, 108, 0.26);
   }
 
   playHoundGrowl() {
@@ -1474,24 +1563,11 @@ class SoundEngine {
   }
 
   playGhostDissolve() {
-    if (!this._canPlay()) return;
-    const t = this.ctx.currentTime;
-    // Spooky dissipating chime
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    const base = 680 + Math.random() * 220;
-    osc.frequency.setValueAtTime(base, t);
-    osc.frequency.exponentialRampToValueAtTime(base * 1.45, t + 0.25);
-    gain.gain.setValueAtTime(0.1, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-    osc.connect(gain).connect(this.sfxGain);
-    osc.start(t);
-    osc.stop(t + 0.3);
+    this.playGhostGroan(0.55, 145, 0.18);
   }
 
   playGhostWail() {
-    this.playGhostDissolve();
+    this.playGhostGroan(0.75, 128, 0.2);
   }
 }
 
@@ -1711,24 +1787,8 @@ class Unit {
       return;
     }
 
-    if (this.typeId === 'centurion') {
-      this._updateCenturion(dt, game);
-      return;
-    }
-
-    if (this.typeId === 'shield_wall') {
-      // Passive/bash nearby blocked enemies
-      if (this.cooldown <= 0) {
-        const foe = game.enemies.find(
-          (e) => !e.dead && Math.abs(e.row - this.row) < 0.65 && Math.abs(e.col - this.col) < 0.85
-        );
-        if (foe) {
-          this.cooldown = this.def.fireRate;
-          this.attackAnim = 1;
-          game.damageEnemy(foe, this.def.damage, '#fbbf24');
-          audio.playShieldClash();
-        }
-      }
+    if (this.typeId === 'centurion' || this.typeId === 'shield_wall') {
+      this._updateSoldier(dt, game);
       return;
     }
 
@@ -1787,11 +1847,18 @@ class Unit {
     }
   }
 
-  _updateCenturion(dt, game) {
-    // Look for nearest enemy in lane (or nearby lane) within engagement radius
+  _updateSoldier(dt, game) {
+    // Soldiers actively march toward nearby enemies (prioritizing their lane)
+    const maxAggro = this.typeId === 'centurion' ? 7.5 : 5.5;
     const candidates = game.enemies
-      .filter((e) => !e.dead && Math.abs(e.row - this.homeRow) <= 1.15 && Math.abs(e.col - this.homeCol) <= 2.4)
-      .sort((a, b) => Math.hypot(a.col - this.col, a.row - this.row) - Math.hypot(b.col - this.col, b.row - this.row));
+      .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= maxAggro)
+      .sort((a, b) => {
+        const lanePenaltyA = Math.abs(a.row - this.row) * 1.4;
+        const lanePenaltyB = Math.abs(b.row - this.row) * 1.4;
+        const scoreA = Math.hypot(a.col - this.col, a.row - this.row) + lanePenaltyA;
+        const scoreB = Math.hypot(b.col - this.col, b.row - this.row) + lanePenaltyB;
+        return scoreA - scoreB;
+      });
 
     const target = candidates[0];
     this.isMoving = false;
@@ -3939,6 +4006,8 @@ function buildDeck() {
       e.preventDefault();
       selectCard(id);
       draggingCardType = id;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
     });
 
     cardDeck.appendChild(btn);
@@ -4046,14 +4115,20 @@ window.addEventListener('pointermove', (e) => {
   game.hoverTile = tile;
 });
 
+let dragStartX = 0;
+let dragStartY = 0;
+
 window.addEventListener('pointerup', (e) => {
   if (draggingCardType) {
-    const tile = getTileFromPointer(e);
-    if (tile) {
-      const placed = game.placeUnit(tile.col, tile.row, draggingCardType);
-      if (placed) {
-        game.selectedCardType = null;
-        syncHud(game);
+    const moved = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+    if (e.target === canvas && moved > 18) {
+      const tile = getTileFromPointer(e);
+      if (tile) {
+        const placed = game.placeUnit(tile.col, tile.row, draggingCardType);
+        if (placed) {
+          game.selectedCardType = null;
+          syncHud(game);
+        }
       }
     }
     draggingCardType = null;
