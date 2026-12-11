@@ -837,33 +837,33 @@ const GRID_ROWS = 5;
 const MAZE_BRANCHES = [
   // Branch 0: Upper Forest Road
   [
-    { col: 9.4, row: 0 },
+    { col: 9.2, row: 0 },
     { col: 7, row: 0 },
     { col: 5, row: 0 },
     { col: 5, row: 1 },
-    { col: 2, row: 1 },
-    { col: 1, row: 2 },
-    { col: -0.65, row: 2 }
+    { col: 2.4, row: 1 },
+    { col: 1.4, row: 2.3 },
+    { col: -0.35, row: 2.3 }
   ],
   // Branch 1: Center Forest Road (merges into upper loop at 5,1)
   [
-    { col: 9.4, row: 2 },
+    { col: 9.2, row: 2 },
     { col: 7, row: 2 },
     { col: 7, row: 1 },
     { col: 5, row: 1 },
-    { col: 2, row: 1 },
-    { col: 1, row: 2 },
-    { col: -0.65, row: 2 }
+    { col: 2.4, row: 1 },
+    { col: 1.4, row: 2.3 },
+    { col: -0.35, row: 2.3 }
   ],
-  // Branch 2: Lower Forest Road (merges at Castle Gate chokepoint 1,2)
+  // Branch 2: Lower Forest Road (merges in front of wooden bridge)
   [
-    { col: 9.4, row: 4 },
+    { col: 9.2, row: 4 },
     { col: 7, row: 4 },
     { col: 4, row: 4 },
     { col: 4, row: 3 },
-    { col: 2, row: 3 },
-    { col: 1, row: 2 },
-    { col: -0.65, row: 2 }
+    { col: 2.3, row: 3 },
+    { col: 1.4, row: 2.3 },
+    { col: -0.35, row: 2.3 }
   ]
 ];
 
@@ -2959,62 +2959,80 @@ class IsometricRenderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const traceAllBranches = () => {
+    // Stop visual road right at the wooden bridge approach (col 0.65) so the bridge & castle gate stay uncovered
+    const traceVisualBranches = () => {
       ctx.beginPath();
       for (const wps of MAZE_BRANCHES) {
-        wps.forEach((wp, idx) => {
-          const pt = this.gridToScreen(wp.col + 0.5, wp.row + 0.5);
-          if (idx === 0) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
-        });
+        const pts = wps.slice(0, -1).map((wp) => this.gridToScreen(wp.col + 0.5, wp.row + 0.5));
+        if (pts.length < 2) continue;
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const midX = (pts[i].x + pts[i + 1].x) * 0.5;
+          const midY = (pts[i].y + pts[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+        }
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
       }
     };
 
     const roadScale = Math.hypot(this.vx, this.vy);
 
-    // Soft dark earth curb border
-    traceAllBranches();
-    ctx.strokeStyle = '#241e16';
-    ctx.lineWidth = roadScale * 0.92;
+    // 1. Soft feathered mossy-earth outer blend (no harsh black outline)
+    ctx.save();
+    ctx.shadowColor = 'rgba(20, 24, 18, 0.45)';
+    ctx.shadowBlur = 14;
+    traceVisualBranches();
+    ctx.strokeStyle = 'rgba(38, 42, 33, 0.36)';
+    ctx.lineWidth = roadScale * 0.96;
     ctx.stroke();
+    ctx.restore();
 
-    // Warm moonlit sandy-earth road (Kingdom Rush style)
-    traceAllBranches();
-    ctx.strokeStyle = '#756045';
+    // 2. Muted nocturnal packed earth bed matching the painted terrain
+    traceVisualBranches();
+    ctx.strokeStyle = 'rgba(72, 69, 56, 0.48)';
     ctx.lineWidth = roadScale * 0.72;
     ctx.stroke();
 
-    // Lighter worn center path
-    traceAllBranches();
-    ctx.strokeStyle = '#8f7758';
+    // 3. Soft worn center trail
+    traceVisualBranches();
+    ctx.strokeStyle = 'rgba(104, 98, 80, 0.32)';
     ctx.lineWidth = roadScale * 0.44;
     ctx.stroke();
 
-    // Subtle cobblestone / pebble accents on road tiles
+    // 4. Weathered Roman flagstones (matching the muted stones in front of the gate)
     for (const key of ROAD_TILE_SET) {
       const [tc, tr] = key.split(',').map(Number);
+      if (tc === 0 && tr === 2) continue; // keep bridge planks clear
       const center = this.gridToScreen(tc + 0.5, tr + 0.5);
-      ctx.fillStyle = 'rgba(205, 182, 148, 0.25)';
+      const seed = (tc * 17 + tr * 31) % 7;
+
+      ctx.fillStyle = 'rgba(116, 112, 96, 0.42)';
       ctx.beginPath();
-      ctx.ellipse(center.x - 5, center.y - 1.5, 6.5, 3.2, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(center.x - 7 + seed, center.y - 2, 7.5, 3.6, 0.25, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(54, 42, 28, 0.26)';
+
+      ctx.fillStyle = 'rgba(82, 80, 68, 0.42)';
       ctx.beginPath();
-      ctx.ellipse(center.x + 6, center.y + 2, 5.5, 2.8, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(center.x + 6 - seed * 0.5, center.y + 3, 6.5, 3.1, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(42, 48, 36, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(center.x + 1, center.y - 4, 4.5, 2.2, 0.1, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 3 Animated spectral rift portals at the forest entrances
+    // 5. 3 Subtle spectral mist portals at the eastern forest entrances
     const pulse = 1 + Math.sin(this.time * 3.5) * 0.1;
     [0, 2, 4].forEach((rIdx) => {
       const riftPt = this.gridToScreen(9.1, rIdx + 0.5);
-      const riftGrad = ctx.createRadialGradient(riftPt.x, riftPt.y - 8, 3, riftPt.x, riftPt.y - 8, 36 * pulse);
-      riftGrad.addColorStop(0, 'rgba(130, 255, 235, 0.72)');
-      riftGrad.addColorStop(0.45, 'rgba(78, 255, 210, 0.3)');
+      const riftGrad = ctx.createRadialGradient(riftPt.x, riftPt.y - 8, 3, riftPt.x, riftPt.y - 8, 34 * pulse);
+      riftGrad.addColorStop(0, 'rgba(130, 255, 235, 0.55)');
+      riftGrad.addColorStop(0.5, 'rgba(78, 255, 210, 0.2)');
       riftGrad.addColorStop(1, 'rgba(20, 184, 166, 0)');
       ctx.fillStyle = riftGrad;
       ctx.beginPath();
-      ctx.arc(riftPt.x, riftPt.y - 8, 36 * pulse, 0, Math.PI * 2);
+      ctx.arc(riftPt.x, riftPt.y - 8, 34 * pulse, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.restore();
