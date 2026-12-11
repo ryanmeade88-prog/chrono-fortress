@@ -833,64 +833,86 @@ html, body {
 const GRID_COLS = 9;
 const GRID_ROWS = 5;
 
-// Kingdom Rush style winding Roman maze road from right forest rift to the Castle Gate
-const MAZE_TILES = [
-  { col: 8, row: 0 },
-  { col: 6, row: 0 },
-  { col: 6, row: 3 },
-  { col: 4, row: 3 },
-  { col: 4, row: 1 },
-  { col: 2, row: 1 },
-  { col: 2, row: 4 },
-  { col: 0, row: 4 },
-  { col: 0, row: 2 }
+// Kingdom Rush style 3-branch converging road network around grassy central islands
+const MAZE_BRANCHES = [
+  // Branch 0: Upper Forest Road
+  [
+    { col: 9.4, row: 0 },
+    { col: 7, row: 0 },
+    { col: 5, row: 0 },
+    { col: 5, row: 1 },
+    { col: 2, row: 1 },
+    { col: 1, row: 2 },
+    { col: -0.65, row: 2 }
+  ],
+  // Branch 1: Center Forest Road (merges into upper loop at 5,1)
+  [
+    { col: 9.4, row: 2 },
+    { col: 7, row: 2 },
+    { col: 7, row: 1 },
+    { col: 5, row: 1 },
+    { col: 2, row: 1 },
+    { col: 1, row: 2 },
+    { col: -0.65, row: 2 }
+  ],
+  // Branch 2: Lower Forest Road (merges at Castle Gate chokepoint 1,2)
+  [
+    { col: 9.4, row: 4 },
+    { col: 7, row: 4 },
+    { col: 4, row: 4 },
+    { col: 4, row: 3 },
+    { col: 2, row: 3 },
+    { col: 1, row: 2 },
+    { col: -0.65, row: 2 }
+  ]
 ];
 
 const ROAD_TILE_SET = new Set();
-for (let i = 0; i < MAZE_TILES.length - 1; i++) {
-  const a = MAZE_TILES[i];
-  const b = MAZE_TILES[i + 1];
-  const dc = Math.sign(b.col - a.col);
-  const dr = Math.sign(b.row - a.row);
-  let c = a.col;
-  let r = a.row;
-  ROAD_TILE_SET.add(`${c},${r}`);
-  while (c !== b.col || r !== b.row) {
-    c += dc;
-    r += dr;
-    ROAD_TILE_SET.add(`${c},${r}`);
+const BRANCH_SEGMENTS = [];
+const BRANCH_TOTAL_LENS = [];
+
+for (let bIdx = 0; bIdx < MAZE_BRANCHES.length; bIdx++) {
+  const wps = MAZE_BRANCHES[bIdx];
+  const segs = [];
+  let total = 0;
+  for (let i = 0; i < wps.length - 1; i++) {
+    const a = wps[i];
+    const b = wps[i + 1];
+    const len = Math.hypot(b.col - a.col, b.row - a.row);
+    segs.push({ a, b, len, startDist: total });
+    total += len;
+
+    // Mark integer tiles along segment
+    const steps = Math.max(1, Math.ceil(len * 2));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const tc = Math.round(a.col + (b.col - a.col) * t);
+      const tr = Math.round(a.row + (b.row - a.row) * t);
+      if (tc >= 0 && tc < GRID_COLS && tr >= 0 && tr < GRID_ROWS) {
+        ROAD_TILE_SET.add(`${tc},${tr}`);
+      }
+    }
   }
+  BRANCH_SEGMENTS.push(segs);
+  BRANCH_TOTAL_LENS.push(total);
 }
 
 function isRoadTile(col, row) {
   return ROAD_TILE_SET.has(`${col},${row}`);
 }
 
-const MAZE_WAYPOINTS = [
-  { col: 9.4, row: 0 },
-  ...MAZE_TILES,
-  { col: -0.65, row: 2 }
-];
-
-const MAZE_SEGMENTS = [];
-let MAZE_TOTAL_LEN = 0;
-for (let i = 0; i < MAZE_WAYPOINTS.length - 1; i++) {
-  const a = MAZE_WAYPOINTS[i];
-  const b = MAZE_WAYPOINTS[i + 1];
-  const len = Math.hypot(b.col - a.col, b.row - a.row);
-  MAZE_SEGMENTS.push({ a, b, len, startDist: MAZE_TOTAL_LEN });
-  MAZE_TOTAL_LEN += len;
-}
-
-function getMazePosition(dist) {
-  const clamped = Math.max(0, Math.min(MAZE_TOTAL_LEN, dist));
-  for (const seg of MAZE_SEGMENTS) {
-    if (clamped <= seg.startDist + seg.len || seg === MAZE_SEGMENTS[MAZE_SEGMENTS.length - 1]) {
+function getBranchPosition(branchIdx, dist) {
+  const idx = branchIdx % MAZE_BRANCHES.length;
+  const segs = BRANCH_SEGMENTS[idx];
+  const totalLen = BRANCH_TOTAL_LENS[idx];
+  const clamped = Math.max(0, Math.min(totalLen, dist));
+  for (const seg of segs) {
+    if (clamped <= seg.startDist + seg.len || seg === segs[segs.length - 1]) {
       const t = seg.len > 0 ? (clamped - seg.startDist) / seg.len : 0;
       return {
         col: seg.a.col + (seg.b.col - seg.a.col) * t,
         row: seg.a.row + (seg.b.row - seg.a.row) * t,
-        reachedGate: clamped >= MAZE_TOTAL_LEN - 0.01
+        reachedGate: clamped >= totalLen - 0.01
       };
     }
   }
@@ -2050,7 +2072,7 @@ class Unit {
         for (const foe of hitList) {
           game.damageEnemy(foe, this.damage, '#fde047');
           foe.pathDist = Math.max(0, foe.pathDist - (this.typeId === 'centurion' ? 0.24 : 0.16));
-          const kbPos = getMazePosition(foe.pathDist);
+          const kbPos = getBranchPosition(foe.branch, foe.pathDist);
           foe.col = kbPos.col;
           foe.row = kbPos.row;
           game.particles.spawnSparks(foe.col, foe.row, '#fb923c', 5);
@@ -2154,8 +2176,9 @@ class Enemy {
     this.maxHp = this.hp;
     this.speed = def.speed;
     this.damage = def.damage;
+    this.branch = Math.abs(row) % MAZE_BRANCHES.length;
     this.pathDist = 0;
-    const pos = getMazePosition(0);
+    const pos = getBranchPosition(this.branch, 0);
     this.col = pos.col;
     this.row = pos.row;
     this.attackCooldown = 0;
@@ -2200,10 +2223,10 @@ class Enemy {
       return;
     }
 
-    // Advance along the winding Roman maze road
+    // Advance along the Kingdom Rush branching road network
     const slowMult = this.slowTimer > 0 ? 0.48 : 1;
     this.pathDist += this.speed * slowMult * dt;
-    const nextPos = getMazePosition(this.pathDist);
+    const nextPos = getBranchPosition(this.branch, this.pathDist);
     this.col = nextPos.col;
     this.row = nextPos.row;
 
@@ -2370,29 +2393,33 @@ class IsometricRenderer {
 
     const traceMazePath = () => {
       ctx.beginPath();
-      MAZE_WAYPOINTS.forEach((wp, idx) => {
-        const pt = this.gridToScreen(wp.col + 0.5, wp.row + 0.5);
-        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      });
+      for (const wps of MAZE_BRANCHES) {
+        wps.forEach((wp, idx) => {
+          const pt = this.gridToScreen(wp.col + 0.5, wp.row + 0.5);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+      }
     };
+
+    const roadScale = Math.hypot(this.vx, this.vy);
 
     // Outer earth/curb border
     traceMazePath();
     ctx.strokeStyle = 'rgba(32, 26, 20, 0.82)';
-    ctx.lineWidth = this.tileH * 1.18;
+    ctx.lineWidth = roadScale * 0.92;
     ctx.stroke();
 
     // Inner Roman packed earth & stone road
     traceMazePath();
     ctx.strokeStyle = 'rgba(92, 74, 52, 0.84)';
-    ctx.lineWidth = this.tileH * 0.88;
+    ctx.lineWidth = roadScale * 0.72;
     ctx.stroke();
 
     // Flagstone highlight center
     traceMazePath();
     ctx.strokeStyle = 'rgba(138, 114, 84, 0.35)';
-    ctx.lineWidth = this.tileH * 0.52;
+    ctx.lineWidth = roadScale * 0.44;
     ctx.stroke();
 
     // Weathered Roman cobblestones on each road tile
@@ -2932,58 +2959,64 @@ class IsometricRenderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const traceMazePath = () => {
+    const traceAllBranches = () => {
       ctx.beginPath();
-      MAZE_WAYPOINTS.forEach((wp, idx) => {
-        const pt = this.gridToScreen(wp.col + 0.5, wp.row + 0.5);
-        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      });
+      for (const wps of MAZE_BRANCHES) {
+        wps.forEach((wp, idx) => {
+          const pt = this.gridToScreen(wp.col + 0.5, wp.row + 0.5);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+      }
     };
 
-    // Dark stone/earth curb border
-    traceMazePath();
-    ctx.strokeStyle = '#1b1611';
-    ctx.lineWidth = this.tileH * 1.18;
+    const roadScale = Math.hypot(this.vx, this.vy);
+
+    // Soft dark earth curb border
+    traceAllBranches();
+    ctx.strokeStyle = '#241e16';
+    ctx.lineWidth = roadScale * 0.92;
     ctx.stroke();
 
-    // Solid packed Roman earth & stone road
-    traceMazePath();
-    ctx.strokeStyle = '#52412f';
-    ctx.lineWidth = this.tileH * 0.88;
+    // Warm moonlit sandy-earth road (Kingdom Rush style)
+    traceAllBranches();
+    ctx.strokeStyle = '#756045';
+    ctx.lineWidth = roadScale * 0.72;
     ctx.stroke();
 
-    // Worn flagstone center
-    traceMazePath();
-    ctx.strokeStyle = '#6c5740';
-    ctx.lineWidth = this.tileH * 0.56;
+    // Lighter worn center path
+    traceAllBranches();
+    ctx.strokeStyle = '#8f7758';
+    ctx.lineWidth = roadScale * 0.44;
     ctx.stroke();
 
-    // Distinct Roman flagstones on each road tile
+    // Subtle cobblestone / pebble accents on road tiles
     for (const key of ROAD_TILE_SET) {
       const [tc, tr] = key.split(',').map(Number);
       const center = this.gridToScreen(tc + 0.5, tr + 0.5);
-      ctx.fillStyle = '#866f55';
+      ctx.fillStyle = 'rgba(205, 182, 148, 0.25)';
       ctx.beginPath();
-      ctx.ellipse(center.x - 5, center.y - 1.5, 8.5, 4.2, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(center.x - 5, center.y - 1.5, 6.5, 3.2, 0.25, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#403223';
+      ctx.fillStyle = 'rgba(54, 42, 28, 0.26)';
       ctx.beginPath();
-      ctx.ellipse(center.x + 6.5, center.y + 2, 7.5, 3.8, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(center.x + 6, center.y + 2, 5.5, 2.8, -0.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Animated spectral rift portal at forest entrance
-    const riftPt = this.gridToScreen(9.1, 0.5);
+    // 3 Animated spectral rift portals at the forest entrances
     const pulse = 1 + Math.sin(this.time * 3.5) * 0.1;
-    const riftGrad = ctx.createRadialGradient(riftPt.x, riftPt.y - 10, 4, riftPt.x, riftPt.y - 10, 44 * pulse);
-    riftGrad.addColorStop(0, 'rgba(130, 255, 235, 0.72)');
-    riftGrad.addColorStop(0.45, 'rgba(78, 255, 210, 0.3)');
-    riftGrad.addColorStop(1, 'rgba(20, 184, 166, 0)');
-    ctx.fillStyle = riftGrad;
-    ctx.beginPath();
-    ctx.arc(riftPt.x, riftPt.y - 10, 44 * pulse, 0, Math.PI * 2);
-    ctx.fill();
+    [0, 2, 4].forEach((rIdx) => {
+      const riftPt = this.gridToScreen(9.1, rIdx + 0.5);
+      const riftGrad = ctx.createRadialGradient(riftPt.x, riftPt.y - 8, 3, riftPt.x, riftPt.y - 8, 36 * pulse);
+      riftGrad.addColorStop(0, 'rgba(130, 255, 235, 0.72)');
+      riftGrad.addColorStop(0.45, 'rgba(78, 255, 210, 0.3)');
+      riftGrad.addColorStop(1, 'rgba(20, 184, 166, 0)');
+      ctx.fillStyle = riftGrad;
+      ctx.beginPath();
+      ctx.arc(riftPt.x, riftPt.y - 8, 36 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    });
     ctx.restore();
   }
 
@@ -3071,8 +3104,8 @@ class IsometricRenderer {
       const def = UNIT_TYPES[game.selectedCardType];
       if (def && def.range > 0.8) {
         const center = this.gridToScreen(game.hoverTile.col + 0.5, game.hoverTile.row + 0.5);
-        const rx = def.range * this.tileW * 0.85;
-        const ry = def.range * this.tileH * 0.85;
+        const rx = def.range * Math.hypot(this.ux, this.uy) * 0.9;
+        const ry = def.range * Math.hypot(this.vx, this.vy) * 0.75;
         ctx.save();
         ctx.setLineDash([6, 4]);
         ctx.strokeStyle = 'rgba(78, 255, 210, 0.65)';
@@ -3147,7 +3180,7 @@ class IsometricRenderer {
         ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y, u.range * this.tileW * 0.85, u.range * this.tileH * 0.85, 0, 0, Math.PI * 2);
+        ctx.ellipse(p.x, p.y, u.range * Math.hypot(this.ux, this.uy) * 0.9, u.range * Math.hypot(this.vx, this.vy) * 0.75, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -3918,18 +3951,20 @@ class IsometricRenderer {
     mctx.fillStyle = '#0f2924';
     mctx.fillRect(w - 14, 0, 14, h);
 
-    // Winding maze road
-    mctx.strokeStyle = 'rgba(138, 114, 84, 0.75)';
-    mctx.lineWidth = 4;
+    // Winding 3-branch maze road
+    mctx.strokeStyle = 'rgba(143, 119, 88, 0.85)';
+    mctx.lineWidth = 3.5;
     mctx.lineCap = 'round';
     mctx.lineJoin = 'round';
     mctx.beginPath();
-    MAZE_WAYPOINTS.forEach((wp, idx) => {
-      const mx = 18 + (wp.col / GRID_COLS) * (w - 34);
-      const my = 12 + (wp.row / GRID_ROWS) * (h - 24);
-      if (idx === 0) mctx.moveTo(mx, my);
-      else mctx.lineTo(mx, my);
-    });
+    for (const wps of MAZE_BRANCHES) {
+      wps.forEach((wp, idx) => {
+        const mx = 18 + (wp.col / GRID_COLS) * (w - 34);
+        const my = 12 + (wp.row / GRID_ROWS) * (h - 24);
+        if (idx === 0) mctx.moveTo(mx, my);
+        else mctx.lineTo(mx, my);
+      });
+    }
     mctx.stroke();
 
     // Units
@@ -4211,7 +4246,7 @@ class Game {
       if (foe.dead) continue;
       foe.slowTimer = Math.max(foe.slowTimer, 3.5);
       foe.pathDist = Math.max(0, foe.pathDist - 1.35);
-      const pos = getMazePosition(foe.pathDist);
+      const pos = getBranchPosition(foe.branch, foe.pathDist);
       foe.col = pos.col;
       foe.row = pos.row;
       this.particles.spawnSparks(foe.col, foe.row, '#4effd2', 8);
