@@ -446,7 +446,19 @@ html, body {
   border-color: var(--bronze-bright);
 }
 
-.control-tile:active {
+.control-tile.beam-btn {
+  border-color: var(--spectral);
+  background: linear-gradient(180deg, #164044 0%, #0d2428 100%);
+  box-shadow: 0 0 12px rgba(78, 255, 210, 0.22);
+}
+
+.control-tile.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.control-tile:active:not(.disabled) {
   transform: scale(0.95);
 }
 
@@ -472,8 +484,11 @@ html, body {
   border-radius: 10px;
   padding: 8px 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
   z-index: 25;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
 }
@@ -486,6 +501,17 @@ html, body {
 
 .inspector-info strong {
   color: var(--bronze-bright);
+}
+
+.best-record {
+  margin: 0 auto 12px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(200, 157, 84, 0.14);
+  border: 1px solid rgba(200, 157, 84, 0.45);
+  color: var(--bronze-bright);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 /* Modal Overlay */
@@ -703,12 +729,14 @@ html, body {
       </div>
     </header>
 
-    <!-- Selected Unit Inspector / Sell Floating Pill (for touch & mouse) -->
+    <!-- Selected Unit Inspector / Upgrade / Rally / Sell Floating Pill (for touch & mouse) -->
     <div id="unit-inspector" class="unit-inspector hidden" role="dialog" aria-label="Selected Unit">
       <div class="inspector-info">
         <strong id="inspector-name">Shield-Wall</strong>
         <span id="inspector-hp">HP: 320 / 320</span>
       </div>
+      <button id="upgrade-unit-btn" class="bronze-btn primary small">Upgrade</button>
+      <button id="rally-unit-btn" class="bronze-btn small hidden">Rally</button>
       <button id="sell-unit-btn" class="bronze-btn danger small">Dismiss (+60g)</button>
       <button id="close-inspector-btn" class="bronze-btn small">✕</button>
     </div>
@@ -733,6 +761,10 @@ html, body {
       </div>
 
       <div class="speed-controls">
+        <button id="beam-btn" class="control-tile beam-btn" title="Archimedes Solar Beam & Chrono-Rewind (E)">
+          <span class="ctrl-icon">☀️</span>
+          <span class="ctrl-label" id="beam-label">SOLAR BEAM</span>
+        </button>
         <button id="pause-btn" class="control-tile" title="Pause / Resume (Space)">
           <span class="ctrl-icon">⏸</span>
           <span class="ctrl-label">PAUSE</span>
@@ -757,8 +789,8 @@ html, body {
           <div class="tablet-section">
             <h3>Roman Garrison</h3>
             <ul>
-              <li><strong>Shield-Wall (Testudo):</strong> Heavy blocker that halts &amp; bashes foes.</li>
-              <li><strong>Centurion:</strong> Mobile melee commander with cleave arc.</li>
+              <li><strong>Shield-Wall (Testudo):</strong> Advancing phalanx that engages &amp; holds foes.</li>
+              <li><strong>Centurion:</strong> Fast mobile melee commander with cleave arc.</li>
               <li><strong>Ballista &amp; Onager:</strong> Rapid bolts &amp; flaming AoE boulders.</li>
               <li><strong>Lightning Beacon:</strong> Chains electric arcs &amp; slows packs.</li>
               <li><strong>Greek Fire Trap:</strong> Detonates on contact in alchemical fire.</li>
@@ -785,8 +817,9 @@ html, body {
         <p id="modal-desc">
           Command the frontier garrison at nightfall. Deploy Roman formations, siege engines, and arcane traps in front of the fortress gate to repel 5 waves of spectral invaders from the misty forest.
         </p>
+        <div id="best-record" class="best-record hidden"></div>
         <div class="modal-tips">
-          <span><strong>Desktop:</strong> Click card or press <code>1–6</code>, then click battlefield</span>
+          <span><strong>Desktop:</strong> Click card or press <code>1–6</code>, then click battlefield · <code>E</code> Solar Beam · Right-click Cancel</span>
           <span><strong>iPad / Touch:</strong> Tap card &amp; tap tile, or drag card directly onto lane</span>
         </div>
         <button id="start-btn" class="bronze-btn primary large">Defend the Fortress</button>
@@ -1324,16 +1357,55 @@ class SoundEngine {
   playBowTwang() {
     if (!this._canPlay()) return;
     const t = this.ctx.currentTime;
+    const pitch = 0.9 + Math.random() * 0.2;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(480, t);
-    osc.frequency.exponentialRampToValueAtTime(135, t + 0.09);
-    gain.gain.setValueAtTime(0.22, t);
+    osc.frequency.setValueAtTime(480 * pitch, t);
+    osc.frequency.exponentialRampToValueAtTime(135 * pitch, t + 0.09);
+    gain.gain.setValueAtTime(0.2, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
     osc.connect(gain).connect(this.sfxGain);
     osc.start(t);
     osc.stop(t + 0.11);
+  }
+
+  playUpgrade() {
+    if (!this._canPlay()) return;
+    const t = this.ctx.currentTime;
+    [392, 493.88, 587.33].forEach((freq, i) => {
+      const start = t + i * 0.065;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.16, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+      osc.connect(gain).connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.22);
+    });
+  }
+
+  playLowIntegrityAlarm() {
+    if (!this._canPlay()) return;
+    const t = this.ctx.currentTime;
+    [130.81, 110].forEach((freq, i) => {
+      const start = t + i * 0.26;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, start);
+      filter.type = 'lowpass';
+      filter.frequency.value = 520;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.24, start + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      osc.connect(filter).connect(gain).connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.36);
+    });
   }
 
   playCatapultLaunch() {
@@ -1748,6 +1820,15 @@ class ParticleSystem {
 // --- entities.js ---
 let nextEntityId = 1;
 
+const TIER_TITLES = {
+  shield_wall: ['Testudo', 'Iron Phalanx', 'Imperial Wall'],
+  centurion: ['Centurion', 'Praetorian', 'Primus Pilus'],
+  ballista: ['Ballista', 'Repeating Scorpio', 'Imperial Scorpio'],
+  onager: ['Onager', 'Flame Onager', 'Siege Titan'],
+  lightning: ['Lightning Beacon', 'Storm Pylon', 'Chrono Spire'],
+  fire_trap: ['Greek Fire Trap', 'Alchemical Mine', 'Inferno Seal']
+};
+
 class Unit {
   constructor(typeId, col, row) {
     const def = UNIT_TYPES[typeId];
@@ -1758,8 +1839,13 @@ class Unit {
     this.homeRow = row;
     this.col = col;
     this.row = row;
+    this.tier = 1;
+    this.totalSpent = def.cost;
     this.hp = def.maxHp;
     this.maxHp = def.maxHp;
+    this.damage = def.damage;
+    this.range = def.range;
+    this.fireRate = def.fireRate;
     this.cooldown = 0.2;
     this.animTimer = Math.random() * 10;
     this.attackAnim = 0;
@@ -1767,6 +1853,31 @@ class Unit {
     this.isMoving = false;
     this.testudoShoutCooldown = 0;
     this.dead = false;
+  }
+
+  getTierTitle() {
+    const list = TIER_TITLES[this.typeId];
+    return (list && list[this.tier - 1]) || this.def.name;
+  }
+
+  getUpgradeCost() {
+    if (this.def.isTrap || this.tier >= 3) return null;
+    return Math.round(this.def.cost * (this.tier === 1 ? 0.75 : 1.15));
+  }
+
+  upgrade() {
+    const cost = this.getUpgradeCost();
+    if (cost === null) return false;
+    this.tier += 1;
+    this.totalSpent += cost;
+    this.maxHp = Math.round(this.maxHp * 1.35);
+    this.hp = this.maxHp;
+    this.damage = Math.round(this.damage * 1.45);
+    if (!this.def.isMobile) {
+      this.range = Number((this.range + 0.35).toFixed(2));
+    }
+    this.fireRate = Number((this.fireRate * 0.88).toFixed(2));
+    return true;
   }
 
   update(dt, game) {
@@ -1777,9 +1888,8 @@ class Unit {
     if (this.testudoShoutCooldown > 0) this.testudoShoutCooldown -= dt;
 
     if (this.def.isTrap) {
-      // Greek Fire Trap triggers on contact
       const trigger = game.enemies.find(
-        (e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.def.range
+        (e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.range
       );
       if (trigger) {
         this.detonateTrap(game);
@@ -1796,12 +1906,12 @@ class Unit {
     if (this.cooldown <= 0) {
       if (this.typeId === 'lightning') {
         const targets = game.enemies
-          .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.def.range)
+          .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.range)
           .sort((a, b) => a.col - b.col)
-          .slice(0, this.def.chainCount);
+          .slice(0, this.def.chainCount + (this.tier - 1));
 
         if (targets.length > 0) {
-          this.cooldown = this.def.fireRate;
+          this.cooldown = this.fireRate;
           this.attackAnim = 1;
           audio.playLightning();
           let prevCol = this.col;
@@ -1809,25 +1919,24 @@ class Unit {
           for (const target of targets) {
             game.particles.spawnLightningArc(prevCol, prevRow, target.col, target.row);
             game.particles.spawnSparks(target.col, target.row, '#7dd3fc', 6);
-            target.slowTimer = Math.max(target.slowTimer, 1.5);
-            game.damageEnemy(target, this.def.damage, '#7dd3fc');
+            target.slowTimer = Math.max(target.slowTimer, 1.5 + (this.tier - 1) * 0.4);
+            game.damageEnemy(target, this.damage, '#7dd3fc');
             prevCol = target.col;
             prevRow = target.row;
           }
         }
       } else {
-        // Ballista or Onager
         const target = game.enemies
-          .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.def.range)
+          .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.range)
           .sort((a, b) => a.col - b.col)[0];
 
         if (target) {
-          this.cooldown = this.def.fireRate;
+          this.cooldown = this.fireRate;
           this.attackAnim = 1;
           if (this.typeId === 'ballista') {
             audio.playBowTwang();
             game.projectiles.push(
-              new Projectile('bolt', this.col + 0.15, this.row, target, this.def.damage, 0)
+              new Projectile('bolt', this.col + 0.15, this.row, target, this.damage, 0)
             );
           } else if (this.typeId === 'onager') {
             audio.playCatapultLaunch();
@@ -1837,8 +1946,8 @@ class Unit {
                 this.col,
                 this.row,
                 target,
-                this.def.damage,
-                this.def.splashRadius
+                this.damage,
+                this.def.splashRadius + (this.tier - 1) * 0.2
               )
             );
           }
@@ -1848,7 +1957,6 @@ class Unit {
   }
 
   _updateSoldier(dt, game) {
-    // Soldiers actively march toward nearby enemies (prioritizing their lane)
     const maxAggro = this.typeId === 'centurion' ? 7.5 : 5.5;
     const candidates = game.enemies
       .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= maxAggro)
@@ -1871,20 +1979,19 @@ class Unit {
         this.col += dx * this.def.speed * dt;
         this.row += dy * this.def.speed * dt;
       } else if (this.cooldown <= 0) {
-        this.cooldown = this.def.fireRate;
+        this.cooldown = this.fireRate;
         this.attackAnim = 1;
         audio.playShieldClash();
-        // Cleave up to 2 nearby enemies
         const hitList = game.enemies
-          .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.def.range)
+          .filter((e) => !e.dead && Math.hypot(e.col - this.col, e.row - this.row) <= this.range)
           .slice(0, 2);
         for (const foe of hitList) {
-          game.damageEnemy(foe, this.def.damage, '#fde047');
+          game.damageEnemy(foe, this.damage, '#fde047');
+          foe.col = Math.min(9.2, foe.col + (this.typeId === 'centurion' ? 0.24 : 0.16));
           game.particles.spawnSparks(foe.col, foe.row, '#fb923c', 5);
         }
       }
     } else {
-      // Return to home post
       const distHome = Math.hypot(this.homeCol - this.col, this.homeRow - this.row);
       if (distHome > 0.05) {
         this.isMoving = true;
@@ -2683,6 +2790,23 @@ class IsometricRenderer {
     // 5. Particles, Lightning Arcs, Rolling Night Fog & Floating Text
     this._renderEffects(ctx, game.particles);
 
+    // Solar Beam active sweep
+    if (game.beamFlashTimer > 0) {
+      const alpha = Math.min(1, game.beamFlashTimer / 0.85);
+      const beamX = this.width * (1 - alpha);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const grad = ctx.createLinearGradient(beamX - 70, 0, beamX + 70, 0);
+      grad.addColorStop(0, 'rgba(78, 255, 210, 0)');
+      grad.addColorStop(0.4, `rgba(78, 255, 210, ${0.35 * alpha})`);
+      grad.addColorStop(0.5, `rgba(253, 224, 71, ${0.65 * alpha})`);
+      grad.addColorStop(0.6, `rgba(78, 255, 210, ${0.35 * alpha})`);
+      grad.addColorStop(1, 'rgba(78, 255, 210, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
+
     ctx.restore();
 
     // 6. Minimap
@@ -2724,7 +2848,7 @@ class IsometricRenderer {
   }
 
   _renderGrid(ctx, game) {
-    const showGrid = Boolean(game.selectedCardType || game.hoverTile);
+    const showGrid = Boolean(game.selectedCardType || game.rallyUnitId || game.hoverTile);
 
     for (let r = 0; r < GRID_ROWS; r++) {
       for (let c = 0; c < GRID_COLS; c++) {
@@ -2743,7 +2867,13 @@ class IsometricRenderer {
         ctx.lineTo(p3.x, p3.y);
         ctx.closePath();
 
-        if (isHovered && game.selectedCardType) {
+        if (isHovered && game.rallyUnitId) {
+          ctx.fillStyle = 'rgba(78, 255, 210, 0.28)';
+          ctx.fill();
+          ctx.strokeStyle = '#4effd2';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (isHovered && game.selectedCardType) {
           const valid = game.canPlaceAt(c, r, game.selectedCardType);
           ctx.fillStyle = valid ? 'rgba(250, 204, 21, 0.28)' : 'rgba(239, 68, 68, 0.32)';
           ctx.fill();
@@ -2755,6 +2885,26 @@ class IsometricRenderer {
           ctx.lineWidth = 1;
           ctx.stroke();
         }
+      }
+    }
+
+    // Attack range preview ring on hovered tile when placing a unit
+    if (game.selectedCardType && game.hoverTile) {
+      const def = UNIT_TYPES[game.selectedCardType];
+      if (def && def.range > 0.8) {
+        const center = this.gridToScreen(game.hoverTile.col + 0.5, game.hoverTile.row + 0.5);
+        const rx = def.range * this.tileW * 0.85;
+        const ry = def.range * this.tileH * 0.85;
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = 'rgba(78, 255, 210, 0.65)';
+        ctx.fillStyle = 'rgba(78, 255, 210, 0.07)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(center.x, center.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
     }
   }
@@ -2804,11 +2954,29 @@ class IsometricRenderer {
     const p = this.gridToScreen(u.col + 0.5, u.row + 0.5, 0);
     ctx.save();
 
+    if (u.tier > 1) {
+      ctx.strokeStyle = u.tier === 3 ? 'rgba(78, 255, 210, 0.7)' : 'rgba(240, 201, 117, 0.65)';
+      ctx.lineWidth = u.tier === 3 ? 2.2 : 1.6;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 2, 23, 11.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     if (isSelected) {
+      if (u.range > 0.8) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, u.range * this.tileW * 0.85, u.range * this.tileH * 0.85, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 2, 26, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y + 2, 27, 13.5, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -3711,10 +3879,14 @@ class Game {
 
     this.selectedCardType = null;
     this.selectedUnitId = null;
+    this.rallyUnitId = null;
     this.hoverTile = null;
     this.paused = false;
     this.speedMultiplier = 1;
     this.shakeIntensity = 0;
+    this.beamCooldown = 0;
+    this.beamFlashTimer = 0;
+    this.lowIntegrityWarned = false;
 
     this.particles.particles = [];
     this.particles.lightningArcs = [];
@@ -3802,14 +3974,63 @@ class Game {
     return true;
   }
 
+  upgradeUnit(unitId) {
+    const u = this.units.find((unit) => unit.id === unitId && !unit.dead);
+    if (!u) return false;
+    const cost = u.getUpgradeCost();
+    if (cost === null || this.gold < cost) return false;
+    this.gold -= cost;
+    u.upgrade();
+    audio.playUpgrade();
+    this.particles.spawnSparks(u.col + 0.5, u.row, '#4effd2', 12);
+    this.particles.spawnFloatingText(u.col, u.row, `${u.getTierTitle().toUpperCase()}!`, '#4effd2', 15);
+    this.onHudSync(this);
+    return true;
+  }
+
+  rallyUnit(unitId, col, row) {
+    const u = this.units.find((unit) => unit.id === unitId && !unit.dead && unit.def.isMobile);
+    if (!u) return false;
+    u.homeCol = col;
+    u.homeRow = row;
+    this.rallyUnitId = null;
+    audio.playClick();
+    this.particles.spawnSparks(col + 0.5, row, '#4effd2', 8);
+    this.particles.spawnFloatingText(col, row, 'RALLY!', '#4effd2', 14);
+    this.onHudSync(this);
+    return true;
+  }
+
+  triggerChronoBeam() {
+    if (this.beamCooldown > 0 || this.waveState === 'idle' || this.waveState === 'victory' || this.waveState === 'defeat') {
+      return false;
+    }
+    this.beamCooldown = 20;
+    this.beamFlashTimer = 0.85;
+    this.triggerShake(10);
+    audio.playArchimedesBeam();
+    this.particles.spawnFloatingText(4.2, 1.8, 'ARCHIMEDES SOLAR BEAM!', '#4effd2', 18);
+
+    for (const foe of [...this.enemies]) {
+      if (foe.dead) continue;
+      foe.slowTimer = Math.max(foe.slowTimer, 3.5);
+      foe.col = Math.min(9.2, foe.col + 1.1);
+      this.particles.spawnSparks(foe.col, foe.row, '#4effd2', 8);
+      this.damageEnemy(foe, 65, '#4effd2');
+    }
+    this.onHudSync(this);
+    return true;
+  }
+
   sellUnit(unitId) {
     const idx = this.units.findIndex((u) => u.id === unitId && !u.dead);
     if (idx === -1) return;
     const u = this.units[idx];
-    const refund = Math.round(u.def.cost * 0.5);
+    const refund = Math.round((u.totalSpent || u.def.cost) * 0.5);
     this.gold += refund;
     u.dead = true;
     this.selectedUnitId = null;
+    this.rallyUnitId = null;
     audio.playGold();
     this.particles.spawnFloatingText(u.col, u.row, `+${refund}g`, '#fde047', 15);
     this.onHudSync(this);
@@ -3835,6 +4056,11 @@ class Game {
   damageFortress(amount, row) {
     this.fortHp = Math.max(0, this.fortHp - amount);
     audio.playFireballImpact();
+    if (!this.lowIntegrityWarned && this.fortHp > 0 && this.fortHp / this.maxFortHp < 0.4) {
+      this.lowIntegrityWarned = true;
+      audio.playLowIntegrityAlarm();
+      this.particles.spawnFloatingText(1.5, 2.0, 'FORTRESS CRITICAL!', '#ef4444', 18);
+    }
     this.particles.spawnExplosion(-0.3, row, '#ef4444', 14, 0.9);
     this.particles.spawnFloatingText(0.1, row, `-${amount} FORT`, '#f87171', 15);
     this.onHudSync(this);
@@ -3854,9 +4080,15 @@ class Game {
     if (this.shakeIntensity > 0) {
       this.shakeIntensity = Math.max(0, this.shakeIntensity - rawDt * 28);
     }
+    if (this.beamFlashTimer > 0) {
+      this.beamFlashTimer = Math.max(0, this.beamFlashTimer - rawDt);
+    }
 
-    // Update card cooldowns
     let cdChanged = false;
+    if (this.beamCooldown > 0) {
+      this.beamCooldown = Math.max(0, this.beamCooldown - dt);
+      cdChanged = true;
+    }
     for (const id of UNIT_ORDER) {
       if (this.cardCooldowns[id] > 0) {
         this.cardCooldowns[id] = Math.max(0, this.cardCooldowns[id] - dt);
@@ -3943,12 +4175,17 @@ const audioBtn = document.getElementById('audio-btn');
 const modalOverlay = document.getElementById('modal-overlay');
 const modalTitle = document.getElementById('modal-title');
 const modalDesc = document.getElementById('modal-desc');
+const bestRecordEl = document.getElementById('best-record');
 const startBtn = document.getElementById('start-btn');
 const unitInspector = document.getElementById('unit-inspector');
 const inspectorName = document.getElementById('inspector-name');
 const inspectorHp = document.getElementById('inspector-hp');
+const upgradeUnitBtn = document.getElementById('upgrade-unit-btn');
+const rallyUnitBtn = document.getElementById('rally-unit-btn');
 const sellUnitBtn = document.getElementById('sell-unit-btn');
 const closeInspectorBtn = document.getElementById('close-inspector-btn');
+const beamBtn = document.getElementById('beam-btn');
+const beamLabelEl = document.getElementById('beam-label');
 const tabletBtn = document.getElementById('tablet-btn');
 const tabletOverlay = document.getElementById('tablet-overlay');
 const closeTabletBtn = document.getElementById('close-tablet-btn');
@@ -4043,12 +4280,23 @@ function syncHud(g, cooldownsOnly = false) {
       nextWaveBtn.classList.add('hidden');
     }
 
-    if (g.selectedCardType) {
+    if (g.rallyUnitId) {
+      placementHintEl.textContent = 'Tap any tile on the battlefield to rally this soldier';
+    } else if (g.selectedCardType) {
       const def = UNIT_TYPES[g.selectedCardType];
       placementHintEl.textContent = `${def.name}: ${def.desc}`;
     } else {
       placementHintEl.textContent = 'Select a unit card to deploy';
     }
+  }
+
+  // Solar Beam cooldown sync
+  if (g.beamCooldown > 0) {
+    beamBtn.classList.add('disabled');
+    beamLabelEl.textContent = `BEAM ${Math.ceil(g.beamCooldown)}s`;
+  } else {
+    beamBtn.classList.remove('disabled');
+    beamLabelEl.textContent = 'SOLAR BEAM';
   }
 
   for (const id of UNIT_ORDER) {
@@ -4067,34 +4315,83 @@ function syncHud(g, cooldownsOnly = false) {
   if (g.selectedUnitId) {
     const u = g.units.find((unit) => unit.id === g.selectedUnitId && !unit.dead);
     if (u) {
-      inspectorName.textContent = u.def.name;
-      inspectorHp.textContent = `HP: ${Math.max(0, Math.ceil(u.hp))} / ${u.maxHp}`;
-      sellUnitBtn.textContent = `Dismiss (+${Math.round(u.def.cost * 0.5)}g)`;
+      inspectorName.textContent = `${u.getTierTitle()} (Tier ${'I'.repeat(u.tier)})`;
+      inspectorHp.textContent = `HP: ${Math.max(0, Math.ceil(u.hp))} / ${u.maxHp} · DMG: ${u.damage}`;
+      const upCost = u.getUpgradeCost();
+      if (upCost === null) {
+        upgradeUnitBtn.textContent = u.def.isTrap ? 'Single-Use' : 'Max Tier';
+        upgradeUnitBtn.disabled = true;
+      } else {
+        upgradeUnitBtn.textContent = `Upgrade (${upCost}g)`;
+        upgradeUnitBtn.disabled = g.gold < upCost;
+      }
+      rallyUnitBtn.classList.toggle('hidden', !u.def.isMobile);
+      rallyUnitBtn.textContent = g.rallyUnitId === u.id ? 'Tap Tile...' : 'Rally';
+      sellUnitBtn.textContent = `Dismiss (+${Math.round((u.totalSpent || u.def.cost) * 0.5)}g)`;
     } else {
       g.selectedUnitId = null;
+      g.rallyUnitId = null;
       unitInspector.classList.add('hidden');
     }
   }
 }
 
+function loadBestRecord() {
+  try {
+    const raw = localStorage.getItem('chrono_fortress_best_v1');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveBestRecord(waveNum, eagles) {
+  try {
+    const prev = loadBestRecord() || { bestWave: 0, bestEagles: 0 };
+    const next = {
+      bestWave: Math.max(prev.bestWave || 0, waveNum),
+      bestEagles: Math.max(prev.bestEagles || 0, eagles)
+    };
+    localStorage.setItem('chrono_fortress_best_v1', JSON.stringify(next));
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+function renderBestRecordBadge() {
+  const rec = loadBestRecord();
+  if (!rec || (!rec.bestWave && !rec.bestEagles)) {
+    bestRecordEl.classList.add('hidden');
+    return;
+  }
+  const eagleStr = rec.bestEagles > 0 ? ` · ${'🦅'.repeat(rec.bestEagles)} Rank` : '';
+  bestRecordEl.textContent = `Best Record: Wave ${rec.bestWave} / ${WAVES.length}${eagleStr}`;
+  bestRecordEl.classList.remove('hidden');
+}
+
 function handleGameEnd(victory, g) {
   modalOverlay.classList.remove('hidden');
+  const pct = Math.round((g.fortHp / g.maxFortHp) * 100);
   if (victory) {
-    modalTitle.textContent = 'Victory! The Frontier Holds';
-    modalDesc.textContent = `You repelled all 5 spectral waves with ${Math.round(
-      (g.fortHp / g.maxFortHp) * 100
-    )}% Fortress Integrity and ${g.gold} Gold remaining.`;
+    const eagles = pct >= 85 ? 3 : pct >= 50 ? 2 : 1;
+    saveBestRecord(WAVES.length, eagles);
+    modalTitle.textContent = `Victory! ${'🦅'.repeat(eagles)}`;
+    modalDesc.textContent = `You repelled all 5 spectral waves with ${pct}% Fortress Integrity and ${g.gold} Gold remaining.`;
     startBtn.textContent = 'Play Again';
   } else {
+    saveBestRecord(g.waveIndex, 0);
     modalTitle.textContent = 'The Fortress Has Fallen';
     modalDesc.textContent = `The spectral horde breached the Roman gate on Wave ${
       g.waveIndex + 1
     }. Rally the legion and try again!`;
     startBtn.textContent = 'Retry Defense';
   }
+  renderBestRecordBadge();
 }
 
 const game = new Game(syncHud, handleGameEnd);
+renderBestRecordBadge();
 
 function getTileFromPointer(e) {
   const rect = canvas.getBoundingClientRect();
@@ -4135,12 +4432,30 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  game.selectedCardType = null;
+  game.rallyUnitId = null;
+  game.selectedUnitId = null;
+  unitInspector.classList.add('hidden');
+  syncHud(game);
+});
+
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
+  if (e.button === 2) return;
   const tile = getTileFromPointer(e);
   if (!tile) {
+    game.selectedCardType = null;
+    game.rallyUnitId = null;
     game.selectedUnitId = null;
     unitInspector.classList.add('hidden');
+    syncHud(game);
+    return;
+  }
+
+  if (game.rallyUnitId) {
+    game.rallyUnit(game.rallyUnitId, tile.col, tile.row);
     return;
   }
 
@@ -4153,9 +4468,9 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Otherwise check if user tapped a deployed unit to inspect/dismiss
+  // Otherwise check if user tapped a deployed unit to inspect/upgrade/rally/dismiss
   const unit = game.units.find(
-    (u) => !u.dead && Math.round(u.homeCol) === tile.col && Math.round(u.homeRow) === tile.row
+    (u) => !u.dead && Math.hypot(u.col - tile.col, u.row - tile.row) < 0.75
   );
   if (unit) {
     audio.playClick();
@@ -4236,6 +4551,27 @@ testBeamBtn.addEventListener('click', () => {
   audio.playArchimedesBeam();
 });
 
+upgradeUnitBtn.addEventListener('click', () => {
+  audio.unlock();
+  if (game.selectedUnitId) {
+    game.upgradeUnit(game.selectedUnitId);
+  }
+});
+
+rallyUnitBtn.addEventListener('click', () => {
+  audio.unlock();
+  if (game.selectedUnitId) {
+    game.rallyUnitId = game.rallyUnitId === game.selectedUnitId ? null : game.selectedUnitId;
+    audio.playClick();
+    syncHud(game);
+  }
+});
+
+beamBtn.addEventListener('click', () => {
+  audio.unlock();
+  game.triggerChronoBeam();
+});
+
 sellUnitBtn.addEventListener('click', () => {
   if (game.selectedUnitId) {
     game.sellUnit(game.selectedUnitId);
@@ -4245,7 +4581,9 @@ sellUnitBtn.addEventListener('click', () => {
 
 closeInspectorBtn.addEventListener('click', () => {
   game.selectedUnitId = null;
+  game.rallyUnitId = null;
   unitInspector.classList.add('hidden');
+  syncHud(game);
 });
 
 // Keyboard shortcuts
@@ -4259,6 +4597,8 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'Space') {
     e.preventDefault();
     pauseBtn.click();
+  } else if (e.key.toLowerCase() === 'e') {
+    game.triggerChronoBeam();
   } else if (e.key.toLowerCase() === 'f') {
     speedBtn.click();
   } else if (e.key.toLowerCase() === 'm') {
@@ -4272,6 +4612,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') {
     tabletOverlay.classList.add('hidden');
     game.selectedCardType = null;
+    game.rallyUnitId = null;
     game.selectedUnitId = null;
     unitInspector.classList.add('hidden');
     syncHud(game);
