@@ -1362,7 +1362,9 @@
       const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.18, 10, 16), matPine);
       wreath.position.set(0, 2.25, 3.82); g.add(wreath);
       [[-2.6, 2.8, 3.62], [2.6, 2.8, 3.62]].forEach(([wx, wy, wz]) => {
-        g.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.25), matWindowGlow), { position: new THREE.Vector3(wx, wy, wz) }));
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.25), matWindowGlow);
+        win.position.set(wx, wy, wz);
+        g.add(win);
       });
       const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.8, 1.2), new THREE.MeshStandardMaterial({ color: 0xa13632, roughness: 0.5 }));
       chimney.position.set(2.4, 8.2, -1.2); chimney.castShadow = true; g.add(chimney);
